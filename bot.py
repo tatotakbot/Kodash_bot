@@ -1,7 +1,9 @@
 import json
 import logging
 import os
+import random
 import time
+from datetime import datetime, timezone
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -49,6 +51,18 @@ class TelegramBot:
         )
         return payload.get("result", [])
 
+    def set_commands(self) -> None:
+        commands = [
+            {"command": "start", "description": "شروع گفتگو"},
+            {"command": "help", "description": "نمایش راهنما"},
+            {"command": "about", "description": "درباره ربات"},
+            {"command": "echo", "description": "تکرار متن"},
+            {"command": "time", "description": "نمایش ساعت UTC"},
+            {"command": "id", "description": "نمایش شناسه گفتگو"},
+            {"command": "roll", "description": "انداختن تاس"},
+        ]
+        self.call("setMyCommands", {"commands": json.dumps(commands, ensure_ascii=False)})
+
     def handle_message(self, message: dict) -> None:
         chat = message.get("chat", {})
         chat_id = chat.get("id")
@@ -57,25 +71,38 @@ class TelegramBot:
         if chat_id is None:
             return
 
-        if text == "/start":
+        command_parts = text.split(maxsplit=1)
+        command = command_parts[0].split("@", maxsplit=1)[0].lower() if text.startswith("/") else ""
+        argument = command_parts[1].strip() if len(command_parts) > 1 else ""
+
+        if command == "/start":
             response = (
                 "سلام! به KhodashBot خوش آمدید.\n"
                 "برای دیدن دستورات از /help استفاده کنید."
             )
-        elif text == "/help":
+        elif command == "/help":
             response = (
                 "دستورات KhodashBot:\n"
                 "/start - شروع گفتگو\n"
                 "/help - راهنمای دستورات\n"
                 "/about - درباره ربات\n"
-                "/echo متن - تکرار متن"
+                "/echo متن - تکرار متن\n"
+                "/time - ساعت فعلی به وقت UTC\n"
+                "/id - شناسه گفتگو\n"
+                "/roll - انداختن تاس"
             )
-        elif text == "/about":
+        elif command == "/about":
             response = "KhodashBot یک ربات ساده و قابل گسترش تلگرام است."
-        elif text.startswith("/echo"):
-            echoed_text = text.removeprefix("/echo").strip()
-            response = echoed_text or "لطفاً متنی بعد از /echo بنویسید."
-        elif text.startswith("/"):
+        elif command == "/echo":
+            response = argument or "لطفاً متنی بعد از /echo بنویسید."
+        elif command == "/time":
+            current_time = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+            response = f"ساعت فعلی: {current_time}"
+        elif command == "/id":
+            response = f"شناسه گفتگو: {chat_id}"
+        elif command == "/roll":
+            response = f"🎲 عدد تاس: {random.randint(1, 6)}"
+        elif command:
             response = "این دستور شناخته نشد. برای فهرست دستورات /help را بفرستید."
         else:
             response = "پیام شما دریافت شد."
@@ -83,6 +110,7 @@ class TelegramBot:
         self.send_message(chat_id, response)
 
     def run(self) -> None:
+        self.set_commands()
         logging.info("KhodashBot started")
         while True:
             try:
